@@ -2,6 +2,10 @@ package app.pulse
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
 import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -9,10 +13,15 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import app.pulse.data.ArtBitmapLoader
+import app.pulse.data.EqInfo
 import app.pulse.data.Kind
+import app.pulse.data.Presets
+import app.pulse.data.SoundState
 import app.pulse.data.LogRow
 import app.pulse.data.toTrack
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +33,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.collect
 
 /**
  * Foreground media service: owns the ExoPlayer, exposes a MediaSession (which gives us the
@@ -51,7 +61,11 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        player = ExoPlayer.Builder(this)
+        // Float output keeps 24-bit/FLAC sources at full precision; decoder fallback avoids silent failures.
+        val renderers = DefaultRenderersFactory(this)
+            .setEnableAudioFloatOutput(true)
+            .setEnableDecoderFallback(true)
+        player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true
             )
@@ -64,8 +78,10 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaSession.Builder(this, player).setSessionActivity(open).build()
+        session = MediaSession.Builder(this, player).setSessionActivity(open).setBitmapLoader(ArtBitmapLoader(this)).build()
         player.addListener(listener)
+        attachEffects(player.audioSessionId)
+        scope.launch { repo.sound.collect { applySound(it) } }
         scope.launch { while (true) { delay(5000); flush() } }
     }
 
@@ -100,12 +116,53 @@ class PlaybackService : MediaSessionService() {
             repo.prefs.edit().putFloat("speed_" + currentKind.name, p.speed).apply()
         }
 
+        override fun onAudioSessionIdChanged(audioSessionId: Int) = attachEffects(audioSessionId)
+
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                 player.pauseAtEndOfMediaItems = false
                 if (sleepRemaining.value == -1L) sleepRemaining.value = 0
             }
         }
+    }
+
+    // ---- Sound engine (equalizer, bass, surround, loudness) ----
+    private var eq: Equalizer? = null
+    private var bass: BassBoost? = null
+    private var virt: Virtualizer? = null
+    private var loud: LoudnessEnhancer? = null
+
+    private fun releaseEffects() {
+        listOf<android.media.audiofx.AudioEffect?>(eq, bass, virt, loud).forEach { runCatching { it?.release() } }
+        eq = null; bass = null; virt = null; loud = null
+    }
+
+    private fun attachEffects(session: Int) {
+        releaseEffects()
+        if (session == C.AUDIO_SESSION_ID_UNSET || session == 0) return
+        eq = runCatching { Equalizer(0, session) }.getOrNull()
+        bass = runCatching { BassBoost(0, session) }.getOrNull()
+        virt = runCatching { Virtualizer(0, session) }.getOrNull()
+        loud = runCatching { LoudnessEnhancer(session) }.getOrNull()
+        eq?.let { e ->
+            val n = e.numberOfBands.toInt(); val r = e.bandLevelRange
+            repo.eqInfo.value = EqInfo(true, n, (0 until n).map { e.getCenterFreq(it.toShort()) / 1000 }, r[0] / 100f, r[1] / 100f)
+        }
+        applySound(repo.sound.value)
+    }
+
+    private fun applySound(s: SoundState) {
+        eq?.let { e ->
+            runCatching {
+                val n = e.numberOfBands.toInt(); val r = e.bandLevelRange
+                val bands = Presets.resample(s.bands, n)
+                for (b in 0 until n) e.setBandLevel(b.toShort(), (bands[b] * 100).toInt().coerceIn(r[0].toInt(), r[1].toInt()).toShort())
+                e.enabled = s.enabled
+            }
+        }
+        bass?.let { b -> runCatching { b.enabled = s.enabled && s.bass > 0; if (b.strengthSupported) b.setStrength((s.bass * 10).toShort()) } }
+        virt?.let { v -> runCatching { v.enabled = s.enabled && s.surround > 0; if (v.strengthSupported) v.setStrength((s.surround * 10).toShort()) } }
+        loud?.let { l -> runCatching { l.setTargetGain(s.boost * 8); l.enabled = s.enabled && s.boost > 0 } }
     }
 
     /** Persist position and accumulate listened time. */
@@ -151,6 +208,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         instance = null
         currentId?.let { id -> runBlocking(Dispatchers.IO) { repo.dao.setPos(id, player.currentPosition) } }
+        releaseEffects()
         scope.cancel()
         session?.run { player.release(); release() }
         session = null

@@ -122,6 +122,21 @@ class MainVM(app: Application) : AndroidViewModel(app) {
     val downloading = MutableStateFlow<Set<String>>(emptySet())
     val message = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
+    // ---- Sound ----
+    val sound = repo.sound
+    val eqInfo = repo.eqInfo
+    private fun bandsNow() = Presets.resample(sound.value.bands, eqInfo.value.bands)
+    fun setEqEnabled(on: Boolean) = repo.updateSound(sound.value.copy(enabled = on))
+    fun setPreset(name: String) = repo.updateSound(sound.value.copy(preset = name, bands = Presets.curve(name, eqInfo.value.bands)))
+    fun setBand(i: Int, db: Float) {
+        val b = bandsNow().toMutableList(); if (i in b.indices) b[i] = db
+        repo.updateSound(sound.value.copy(preset = "Perso", bands = b))
+    }
+    fun setBass(v: Int) = repo.updateSound(sound.value.copy(bass = v))
+    fun setSurround(v: Int) = repo.updateSound(sound.value.copy(surround = v))
+    fun setBoost(v: Int) = repo.updateSound(sound.value.copy(boost = v))
+    fun resetSound() = repo.updateSound(SoundState(bands = List(eqInfo.value.bands) { 0f }))
+
     // ---- Player ----
     private var ctrl: MediaController? = null
     private val _player = MutableStateFlow(PlayerUi())

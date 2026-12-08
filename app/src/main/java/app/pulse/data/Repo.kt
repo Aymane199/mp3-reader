@@ -20,6 +20,9 @@ class Repo(private val ctx: Context) {
     val db: AppDb = Room.databaseBuilder(ctx, AppDb::class.java, "pulse.db").fallbackToDestructiveMigration().build()
     val dao: PulseDao = db.dao()
     val prefs = ctx.getSharedPreferences("pulse", Context.MODE_PRIVATE)
+    val sound = kotlinx.coroutines.flow.MutableStateFlow(prefs.loadSound())
+    val eqInfo = kotlinx.coroutines.flow.MutableStateFlow(EqInfo())
+    fun updateSound(s: SoundState) { sound.value = s; prefs.saveSound(s) }
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).followRedirects(true).build()
 
@@ -57,7 +60,7 @@ class Repo(private val ctx: Context) {
                         Track(
                             id = "l:$id", title = c.getString(iT) ?: "Sans titre", artist = artist, album = album,
                             uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString(),
-                            artUri = "content://media/external/audio/albumart/${c.getLong(iAlId)}",
+                            artUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id).toString(),
                             durationMs = c.getLong(iD),
                             kind = if (c.getInt(iPod) != 0) Kind.PODCAST else Kind.MUSIC,
                             addedAt = c.getLong(iAdd) * 1000,
@@ -84,7 +87,7 @@ class Repo(private val ctx: Context) {
                     title = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)?.ifBlank { null } ?: name,
                     artist = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: "Artiste inconnu",
                     album = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM) ?: "Importés",
-                    uri = u.toString(), artUri = null,
+                    uri = u.toString(), artUri = u.toString(),
                     durationMs = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0,
                     kind = Kind.MUSIC, addedAt = System.currentTimeMillis(), folder = "Importés",
                 )

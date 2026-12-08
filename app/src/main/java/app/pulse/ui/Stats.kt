@@ -1,7 +1,16 @@
 package app.pulse.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,25 +41,39 @@ fun StatsScreen(vm: MainVM) {
             EmptyState(Icons.Rounded.BarChart, "Pas encore de données", "Écoute quelques titres : tes habitudes d'écoute s'afficheront ici.")
             return@Column
         }
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatTile("Aujourd'hui", fmtLong(s.todayMs), Modifier.weight(1f))
-            StatTile("7 jours", fmtLong(s.weekMs), Modifier.weight(1f))
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(32.dp))
+                .background(Brand.accent, RoundedCornerShape(32.dp)).padding(24.dp),
+        ) {
+            Column {
+                Text("AUJOURD'HUI", style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp, color = Color.White.copy(alpha = 0.8f))
+                Text(fmtLong(s.todayMs), fontSize = 46.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, letterSpacing = (-1.5).sp)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HeroPill(if (s.streak > 0) "🔥 ${s.streak} j de suite" else "🔥 —")
+                    HeroPill("${s.plays} lectures")
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatTile("7 jours", fmtLong(s.weekMs), Modifier.weight(1f))
             StatTile("30 jours", fmtLong(s.monthMs), Modifier.weight(1f))
-            StatTile("Série", if (s.streak > 0) "${s.streak} j 🔥" else "—", Modifier.weight(1f))
         }
 
         Card("7 derniers jours") {
             val max = (s.last7.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L)
             Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                 s.last7.forEachIndexed { i, (label, v) ->
+                    val grow by animateFloatAsState(if (v > 0) v.toFloat() / max else 0f, tween(900, delayMillis = i * 70), label = "bar$i")
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                         Canvas(Modifier.fillMaxWidth(0.55f).height(90.dp)) {
-                            val h = size.height * (v.toFloat() / max)
-                            drawRoundRect(track, Offset(0f, 0f), Size(size.width, size.height), CornerRadius(8f, 8f))
-                            if (v > 0) drawRoundRect(if (i == 6) primary else primary.copy(alpha = 0.6f), Offset(0f, size.height - h.coerceAtLeast(8f)), Size(size.width, h.coerceAtLeast(8f)), CornerRadius(8f, 8f))
+                            val h = (size.height * grow).coerceAtLeast(if (v > 0) 10f else 0f)
+                            drawRoundRect(track, Offset(0f, 0f), Size(size.width, size.height), CornerRadius(14f, 14f))
+                            if (v > 0) drawRoundRect(
+                                Brush.verticalGradient(listOf(if (i == 6) Brand.pink else primary, Color(0xFF8B5CF6).copy(alpha = if (i == 6) 1f else 0.55f)), startY = size.height - h, endY = size.height),
+                                Offset(0f, size.height - h), Size(size.width, h), CornerRadius(14f, 14f),
+                            )
                         }
                         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -77,11 +100,24 @@ fun StatsScreen(vm: MainVM) {
 
         val total = (s.musicMs + s.podcastMs).coerceAtLeast(1L)
         Card("Musique vs podcasts (30 jours)") {
-            Row(Modifier.fillMaxWidth().height(14.dp)) {
-                if (s.musicMs > 0) Box(Modifier.weight(s.musicMs.toFloat()).fillMaxHeight().padding(end = 1.dp).background(primary, RoundedCornerShape(7.dp)))
-                if (s.podcastMs > 0) Box(Modifier.weight(s.podcastMs.toFloat()).fillMaxHeight().background(secondary, RoundedCornerShape(7.dp)))
+            val sweep by animateFloatAsState(360f * s.musicMs / total, tween(1000), label = "donut")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val st = Stroke(16.dp.toPx(), cap = StrokeCap.Round)
+                        val inset = 8.dp.toPx()
+                        val sz = Size(size.width - 2 * inset, size.height - 2 * inset)
+                        drawArc(secondary, 0f, 360f, false, Offset(inset, inset), sz, style = st)
+                        drawArc(Brush.sweepGradient(listOf(Brand.violet, Brand.pink, Brand.violet)), -90f, sweep, false, Offset(inset, inset), sz, style = st)
+                    }
+                    Text("${100 * s.musicMs / total}%", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                }
+                Spacer(Modifier.width(20.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LegendDot(Brand.violet, "Musique", fmtLong(s.musicMs))
+                    LegendDot(secondary, "Podcasts", fmtLong(s.podcastMs))
+                }
             }
-            Text("Musique ${(100 * s.musicMs / total)} % · ${fmtLong(s.musicMs)}      Podcasts ${(100 * s.podcastMs / total)} % · ${fmtLong(s.podcastMs)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
         }
 
         if (s.topTracks.isNotEmpty()) Card("Top titres") {
@@ -107,8 +143,23 @@ fun StatsScreen(vm: MainVM) {
 }
 
 @Composable
+private fun HeroPill(text: String) {
+    Text(text, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.background(Color.White.copy(alpha = 0.2f), RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp))
+}
+
+@Composable
+private fun LegendDot(color: Color, label: String, value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(10.dp).background(color, CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Column { Text(label, fontSize = 13.sp); Text(value, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
+}
+
+@Composable
 private fun StatTile(label: String, value: String, modifier: Modifier) {
-    ElevatedCard(modifier, shape = RoundedCornerShape(20.dp)) {
+    Box(modifier.glass(RoundedCornerShape(24.dp), 0.06f)) {
         Column(Modifier.padding(16.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
@@ -118,7 +169,7 @@ private fun StatTile(label: String, value: String, modifier: Modifier) {
 
 @Composable
 private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) {
-    ElevatedCard(Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 0.dp), shape = RoundedCornerShape(20.dp)) {
+    Box(Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 0.dp).glass(RoundedCornerShape(28.dp), 0.05f)) {
         Column(Modifier.padding(16.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 10.dp))
             content()

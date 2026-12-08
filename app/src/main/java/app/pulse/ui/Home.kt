@@ -1,6 +1,13 @@
 package app.pulse.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -22,7 +29,7 @@ import app.pulse.data.Kind
 import java.util.Calendar
 
 @Composable
-fun HomeScreen(vm: MainVM, goTab: (Int) -> Unit) {
+fun HomeScreen(vm: MainVM, goTab: (Int) -> Unit, onSound: () -> Unit) {
     val library by vm.library.collectAsState()
     val favorites by vm.favorites.collectAsState()
     val history by vm.history.collectAsState()
@@ -40,45 +47,52 @@ fun HomeScreen(vm: MainVM, goTab: (Int) -> Unit) {
     val last = history.firstOrNull()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        Text(greeting, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 16.dp, end = 20.dp))
-        Text(
-            if (stats.todayMs > 0) "Déjà ${fmtLong(stats.todayMs)} d'écoute aujourd'hui" else "Qu'est-ce qu'on écoute ?",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
+        Row(Modifier.padding(start = 20.dp, top = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(greeting, style = MaterialTheme.typography.headlineMedium.copy(brush = Brush.horizontalGradient(listOf(Color(0xFFC4B5FD), Color(0xFF67E8F9)))))
+                Text(
+                    if (stats.todayMs > 0) "Déjà ${fmtLong(stats.todayMs)} d'écoute aujourd'hui" else "Qu'est-ce qu'on écoute ?",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FilledTonalIconButton(onSound, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = Color.White.copy(alpha = 0.08f))) { Icon(Icons.Rounded.Equalizer, "Réglages du son") }
+        }
 
         if (last != null) {
             val m = metas[last.id]
             val prog = if (m != null && last.durationMs > 0 && !m.completed) (m.positionMs.toFloat() / last.durationMs).coerceIn(0f, 1f) else 0f
-            ElevatedCard(
-                Modifier.fillMaxWidth().padding(20.dp, 16.dp, 20.dp, 4.dp).clickable { vm.resumeLast() },
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            val tint by rememberArtColor(last.artUri)
+            val heroShape = RoundedCornerShape(30.dp)
+            Box(
+                Modifier.fillMaxWidth().padding(20.dp, 16.dp, 20.dp, 4.dp).clip(heroShape)
+                    .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.85f), Color(0xFF14101F))), heroShape)
+                    .clickable { vm.resumeLast() },
             ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Art(last.artUri, last.title, Modifier.size(72.dp), 16.dp)
-                    Spacer(Modifier.width(14.dp))
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Art(last.artUri, last.title, Modifier.size(84.dp).shadow(16.dp, RoundedCornerShape(20.dp)), 20.dp)
+                    Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Reprendre", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text(last.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text(last.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f))
-                        if (prog > 0f) LinearProgressIndicator(progress = { prog }, modifier = Modifier.padding(top = 8.dp).fillMaxWidth().height(4.dp))
+                        Text("REPRENDRE", style = MaterialTheme.typography.labelSmall, letterSpacing = 2.sp, color = Color.White.copy(alpha = 0.75f))
+                        Text(last.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge, color = Color.White)
+                        Text(last.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = 0.75f))
+                        if (prog > 0f) LinearProgressIndicator(progress = { prog }, modifier = Modifier.padding(top = 10.dp).fillMaxWidth().height(4.dp).clip(CircleShape), color = Color.White, trackColor = Color.White.copy(alpha = 0.25f))
                     }
-                    FilledIconButton({ vm.resumeLast() }) { Icon(Icons.Rounded.PlayArrow, "Reprendre") }
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.size(52.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PlayArrow, "Reprendre", tint = Color(0xFF0B0B14), modifier = Modifier.size(30.dp)) }
                 }
             }
         }
 
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip({ vm.shuffleAll(library.filter { it.kind == Kind.MUSIC }) }, { Text("Aléatoire") }, leadingIcon = { Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp)) })
-            AssistChip({ vm.shuffleAll(favorites) }, { Text("Mix favoris") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp)) })
-            AssistChip({ vm.shuffleAll(unplayed) }, { Text("Découverte") }, leadingIcon = { Icon(Icons.Rounded.Explore, null, Modifier.size(18.dp)) })
+            GlassChip(Icons.Rounded.Shuffle, "Aléatoire", false) { vm.shuffleAll(library.filter { it.kind == Kind.MUSIC }) }
+            GlassChip(Icons.Rounded.Favorite, "Mix favoris", false) { vm.shuffleAll(favorites) }
+            GlassChip(Icons.Rounded.Explore, "Découverte", false) { vm.shuffleAll(unplayed) }
         }
 
         if (stats.streak > 0 || stats.weekMs > 0) {
-            ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 20.dp).clickable { goTab(3) }, shape = RoundedCornerShape(20.dp)) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(RoundedCornerShape(24.dp)).glass(RoundedCornerShape(24.dp), 0.06f).clickable { goTab(3) }) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.LocalFireDepartment, null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(32.dp))
+                    Icon(Icons.Rounded.LocalFireDepartment, null, tint = Color(0xFFFF9A3C), modifier = Modifier.size(32.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(if (stats.streak > 1) "${stats.streak} jours de suite !" else "Cette semaine", fontWeight = FontWeight.SemiBold)

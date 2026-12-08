@@ -52,7 +52,12 @@ data class Meta(
     val addedAt: Long = 0,
 )
 
-fun Meta.toTrack() = Track(id, title, artist, album, uri, artUri, durationMs, Kind.valueOf(kind), addedAt)
+fun Meta.toTrack() = Track(
+    id, title, artist, album, uri,
+    // legacy rows stored the broken "albumart" URI: use the file itself so the real cover is extracted
+    if (artUri == null || artUri.contains("/albumart/")) (if (uri.startsWith("content") || uri.startsWith("file")) uri else null) else artUri,
+    durationMs, Kind.valueOf(kind), addedAt,
+)
 fun Track.toMeta(imported: Boolean = false) =
     Meta(id, title, artist, album, uri, artUri, durationMs, kind.name, imported = imported, addedAt = addedAt)
 
