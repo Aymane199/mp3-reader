@@ -1,6 +1,7 @@
 package app.pulse.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -31,9 +32,10 @@ fun HomeScreen(vm: MainVM, goTab: (Int) -> Unit) {
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val greeting = when { hour < 5 -> "Bonne nuit"; hour < 12 -> "Bonjour"; hour < 18 -> "Bon après-midi"; else -> "Bonsoir" }
     val now = remember { System.currentTimeMillis() }
-    val unplayed = remember(library, metas) { library.filter { (metas[it.id]?.playCount ?: 0) == 0 && metas[it.id]?.disliked != true }.shuffled().take(15) }
+    val seed = remember { kotlin.random.Random.nextLong() }   // stable order while the screen lives
+    val unplayed = remember(library, metas) { library.filter { (metas[it.id]?.playCount ?: 0) == 0 && metas[it.id]?.disliked != true }.shuffled(kotlin.random.Random(seed)).take(15) }
     val forgotten = remember(library, metas) {
-        library.filter { val m = metas[it.id]; m != null && m.playCount > 0 && now - m.lastPlayed > 30L * 86_400_000 && !m.disliked }.shuffled().take(15)
+        library.filter { val m = metas[it.id]; m != null && m.playCount > 0 && now - m.lastPlayed > 30L * 86_400_000 && !m.disliked }.shuffled(kotlin.random.Random(seed)).take(15)
     }
     val last = history.firstOrNull()
 
@@ -67,7 +69,7 @@ fun HomeScreen(vm: MainVM, goTab: (Int) -> Unit) {
             }
         }
 
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip({ vm.shuffleAll(library.filter { it.kind == Kind.MUSIC }) }, { Text("Aléatoire") }, leadingIcon = { Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp)) })
             AssistChip({ vm.shuffleAll(favorites) }, { Text("Mix favoris") }, leadingIcon = { Icon(Icons.Rounded.Favorite, null, Modifier.size(18.dp)) })
             AssistChip({ vm.shuffleAll(unplayed) }, { Text("Découverte") }, leadingIcon = { Icon(Icons.Rounded.Explore, null, Modifier.size(18.dp)) })

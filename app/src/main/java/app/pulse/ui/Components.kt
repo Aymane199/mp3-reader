@@ -36,6 +36,8 @@ fun fmt(ms: Long): String {
     return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
 }
 
+fun titres(n: Int) = if (n > 1) "$n titres" else "$n titre"
+
 fun fmtLong(ms: Long): String {
     val m = ms / 60_000
     return when {

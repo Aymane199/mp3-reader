@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.sp
 import app.pulse.MainVM
 
 private data class TabDef(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
@@ -45,7 +46,7 @@ fun App(vm: MainVM, hasPermission: Boolean, requestPerm: () -> Unit, importFiles
                     if (p.track != null) MiniPlayer(vm) { showPlayer = true }
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
                         tabs.forEachIndexed { i, t ->
-                            NavigationBarItem(tab == i && stack.isEmpty(), { tab = i; stack.clear() }, { Icon(t.icon, t.label) }, label = { Text(t.label) })
+                            NavigationBarItem(tab == i && stack.isEmpty(), { tab = i; stack.clear() }, { Icon(t.icon, t.label) }, label = { Text(t.label, maxLines = 1, softWrap = false, fontSize = 11.sp) })
                         }
                     }
                 }

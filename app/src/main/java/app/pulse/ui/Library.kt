@@ -83,7 +83,7 @@ fun LibraryScreen(vm: MainVM, hasPermission: Boolean, requestPerm: () -> Unit, i
                     }
                 } else {
                     Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${filtered.size} titres", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Text(titres(filtered.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                         FilledTonalButton({ vm.shuffleAll(filtered) }, contentPadding = PaddingValues(horizontal = 14.dp)) { Icon(Icons.Rounded.Shuffle, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Aléatoire") }
                         Box {
                             TextButton({ sortMenu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(sorts[sort]) }
@@ -96,19 +96,19 @@ fun LibraryScreen(vm: MainVM, hasPermission: Boolean, requestPerm: () -> Unit, i
             1 -> {
                 val groups = remember(filtered) { filtered.groupBy { it.album }.toList().sortedBy { it.first.lowercase() } }
                 LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(groups, key = { it.first }) { (name, tr) -> GroupRow(tr.first(), name, "${tr.first().artist} · ${tr.size} titres") { open(Detail.Album(name)) } }
+                    items(groups, key = { it.first }) { (name, tr) -> GroupRow(tr.first(), name, "${tr.first().artist} · ${titres(tr.size)}") { open(Detail.Album(name)) } }
                 }
             }
             2 -> {
                 val groups = remember(filtered) { filtered.groupBy { it.artist }.toList().sortedBy { it.first.lowercase() } }
                 LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(groups, key = { it.first }) { (name, tr) -> GroupRow(tr.first(), name, "${tr.size} titres") { open(Detail.Artist(name)) } }
+                    items(groups, key = { it.first }) { (name, tr) -> GroupRow(tr.first(), name, titres(tr.size)) { open(Detail.Artist(name)) } }
                 }
             }
             3 -> {
                 val groups = remember(filtered) { filtered.groupBy { it.folder.ifBlank { "Autres" } }.toList().sortedBy { it.first.lowercase() } }
                 LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(groups, key = { it.first }) { (name, tr) -> GroupRow(null, name, "${tr.size} titres") { open(Detail.Folder(name)) } }
+                    items(groups, key = { it.first }) { (name, tr) -> GroupRow(null, name, titres(tr.size)) { open(Detail.Folder(name)) } }
                 }
             }
             4 -> {
@@ -130,7 +130,7 @@ fun LibraryScreen(vm: MainVM, hasPermission: Boolean, requestPerm: () -> Unit, i
                     items(playlists, key = { it.id }) { p ->
                         ListItem(
                             headlineContent = { Text(p.name) },
-                            supportingContent = { Text("${counts[p.id] ?: 0} titres") },
+                            supportingContent = { Text(titres(counts[p.id] ?: 0)) },
                             leadingContent = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) },
                             trailingContent = { IconButton({ vm.deletePlaylist(p.id) }) { Icon(Icons.Rounded.Delete, "Supprimer") } },
                             modifier = Modifier.clickable { open(Detail.Playlist(p.id, p.name)) },
